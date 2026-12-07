@@ -57,27 +57,29 @@
     im.src = activeUrl;
   }
 
-  // 吸取指定行左右两侧边缘的平均背景色（避开中间气泡）
-  function sampleEdgeColor(ctx, width, y) {
-    const safeY = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(y)));
-    const data = ctx.getImageData(0, safeY, width, 1).data;
-    const margin = Math.max(4, Math.floor(width * 0.08));
-    let r = 0, g = 0, b = 0, n = 0;
-    for (let x = 0; x < margin; x++) {
-      const i = x * 4;
-      r += data[i];
-      g += data[i + 1];
-      b += data[i + 2];
-      n++;
+  // 在拼接缝处做柔和羽化，消除生硬断层
+  function drawFeatheredStrip(ctx, img, srcY, dstY, width, height, fadeToBottom) {
+    if (height <= 0) return;
+    const temp = document.createElement('canvas');
+    temp.width = width;
+    temp.height = height;
+    const tctx = temp.getContext('2d');
+    if (!tctx) return;
+
+    tctx.drawImage(img, 0, srcY, width, height, 0, 0, width, height);
+    tctx.globalCompositeOperation = 'destination-in';
+    const grad = tctx.createLinearGradient(0, 0, 0, height);
+    if (fadeToBottom) {
+      grad.addColorStop(0, 'rgba(0,0,0,1)');
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+    } else {
+      grad.addColorStop(0, 'rgba(0,0,0,0)');
+      grad.addColorStop(1, 'rgba(0,0,0,1)');
     }
-    for (let x = width - margin; x < width; x++) {
-      const i = x * 4;
-      r += data[i];
-      g += data[i + 1];
-      b += data[i + 2];
-      n++;
-    }
-    return `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+    tctx.fillStyle = grad;
+    tctx.fillRect(0, 0, width, height);
+
+    ctx.drawImage(temp, 0, dstY);
   }
 
   input.addEventListener('click', () => {
@@ -156,28 +158,39 @@
       canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('当前浏览器无法创建画布');
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
 
-      // 先画顶部和底部原图
+      // 1. 绘制顶部、压缩后的中间原图、底部
       if (topH > 0) {
         ctx.drawImage(source, 0, 0, W, topH, 0, 0, W, topH);
       }
+      ctx.drawImage(source, 0, topH, W, middleH, 0, topH, W, scaledMiddle);
       if (bottomH > 0) {
         ctx.drawImage(source, 0, H - bottomH, W, bottomH, 0, topH + scaledMiddle, W, bottomH);
       }
 
-      // 中间区域用上下边缘吸取的渐变色无缝衔接
-      const topColor = sampleEdgeColor(ctx, W, topH > 0 ? topH - 1 : 0);
-      const bottomColor = sampleEdgeColor(ctx, W, bottomH > 0 ? topH + scaledMiddle : outH - 1);
-      const grad = ctx.createLinearGradient(0, topH, 0, topH + scaledMiddle);
-      grad.addColorStop(0, topColor);
-      grad.addColorStop(1, bottomColor);
-      ctx.fillStyle = grad;
-      ctx.fillRect(0, topH, W, scaledMiddle);
+      // 2. 在上下接缝处做柔和羽化，让渐变自然融合
+      const feather = Math.min(48, Math.floor(scaledMiddle / 2), Math.floor(middleH / 2));
+      if (feather > 2) {
+        if (topH > 0 && topH + feather <= H) {
+          drawFeatheredStrip(ctx, source, topH, topH, W, feather, true);
+        }
+        if (bottomH > 0 && H - bottomH - feather >= 0) {
+          drawFeatheredStrip(
+            ctx,
+            source,
+            H - bottomH - feather,
+            topH + scaledMiddle - feather,
+            W,
+            feather,
+            false
+          );
+        }
+      }
 
       stage.innerHTML = '';
       const wrap = document.createElement('div');
