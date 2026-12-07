@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#eee9ff">
+<title>雪页 · 截图拼接</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main class="app">
+<header><div class="snow">❄</div><p class="eyebrow">WINTER PHOTO STUDIO</p><h1>把碎片，拼成一场雪</h1><p class="sub">导入聊天截图，调整顺序与重叠，拼成一张完整长图。</p></header>
+<section class="toolbar">
+<label class="upload" for="files">＋ 添加截图</label><input id="files" type="file" accept="image/*" multiple>
+<button id="clear" class="quiet">清空</button>
+</section>
+<section class="settings">
+<div class="field"><label for="direction">拼接方向</label><select id="direction"><option value="vertical">纵向长图</option><option value="horizontal">横向长图</option></select></div>
+<div class="field"><label for="overlap">每张重叠 <span id="overlapValue">0 px</span></label><input id="overlap" type="range" min="0" max="300" value="0"></div>
+<div class="field"><label for="bg">接缝/画布底色</label><input id="bg" type="color" value="#f5f0ff"></div>
+</section>
+<section class="workspace">
+<div class="panelhead"><span>截图清单 <small id="count">0 张</small></span><span class="hint">拖动卡片可排序</span></div>
+<div id="list" class="list"><div class="empty">还没有截图<br><small>点上方按钮，从相册选择多张图片</small></div></div>
+</section>
+<section class="preview">
+<div class="panelhead"><span>拼接预览</span><button id="export" class="primary" disabled>导出 PNG</button></div>
+<div id="stage"><p class="empty">导入图片后，预览会显示在这里。</p></div>
+<p class="note">小提示：重叠像素可以帮助接上连续背景；如果截图内容本身重复，适当调整顺序或重叠量。</p>
+</section>
+<footer>made with ❄ and a little patience</footer>
+</main>
+<script src="app.js"></script>
+</body>
+</html>
