@@ -4,11 +4,15 @@ let activeUrl=null,loadToken=0;
 function receiveFile(file){const token=++loadToken;if(!file){count.textContent='相册没有返回文件';return}count.textContent='已选中：'+(file.name||'图片')+' · '+Math.round(file.size/1024)+' KB（正在读取）';stage.innerHTML='<p class="empty">图片已选中，正在加载…</p>';exportBtn.disabled=true;source=null;canvas=null;
 if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}
 activeUrl=URL.createObjectURL(file);const im=new Image();im.onload=()=>{if(token!==loadToken)return;if(!im.naturalWidth||!im.naturalHeight){count.textContent='图片尺寸读取失败';return}source=im;count.textContent=(file.name||'图片')+' · '+im.naturalWidth+'×'+im.naturalHeight;draw()};im.onerror=()=>{if(token!==loadToken)return;source=null;canvas=null;count.textContent='图片解码失败（'+(file.type||'未知格式')+'）';stage.innerHTML='<p class="empty">相册已把文件交给网页，但浏览器解码失败。请试 JPG/PNG 格式。</p>'};im.src=activeUrl}
-input.addEventListener('click',()=>{count.textContent='已打开相册，请选中图片后点击「使用/完成」返回';});
-input.addEventListener('change',e=>{const files=e.target.files;count.textContent='文件选择事件已触发';if(files&&files.length){receiveFile(files[0])}else{count.textContent='选择器返回了空文件列表（change 已触发）'}});
-input.addEventListener('cancel',()=>{count.textContent='已取消选择，没有导入文件'});
-input.onchange=function(){const files=this.files;if(files&&files.length)receiveFile(files[0])};
-window.addEventListener('focus',()=>{setTimeout(()=>{if(!source&&count.textContent.includes('已打开相册'))count.textContent='已返回网页，但没有收到图片文件；请在相册点「使用/完成」而非仅预览图片'},900)});
+// Android picker: keep one canonical file-change path, and surface exact handoff state.
+input.addEventListener('click',()=>{input.value='';count.textContent='相册已打开：选中图片后请点「添加」返回';});
+input.addEventListener('change',e=>{
+  const file=e.currentTarget.files&&e.currentTarget.files[0];
+  if(!file){count.textContent='选择器已返回，但没有交付图片（files 为空）';return;}
+  receiveFile(file);
+});
+input.addEventListener('cancel',()=>{count.textContent='已取消选择';});
+window.addEventListener('pageshow',()=>{if(!source&&count.textContent.includes('相册已打开'))count.textContent='网页已恢复，但没有收到图片；请重新选择并点「添加」确认'});
 clear.onclick=()=>{loadToken++;source=null;canvas=null;input.value='';if(activeUrl){URL.revokeObjectURL(activeUrl);activeUrl=null}count.textContent='尚未导入';stage.innerHTML='<p class="empty">选择一张很长的截图，开始收起中间空白。</p>';exportBtn.disabled=true};
 [top,bottom,ratio].forEach(el=>el.addEventListener('input',draw));
 function draw(){try{topVal.textContent=top.value+'%';bottomVal.textContent=bottom.value+'%';ratioVal.textContent=ratio.value+'%';if(!source){exportBtn.disabled=true;return}const H=source.naturalHeight,W=source.naturalWidth;let topH=Math.round(H*Number(top.value)/100),bottomH=Math.round(H*Number(bottom.value)/100);if(topH+bottomH>H-20){bottomH=Math.max(0,H-20-topH);bottom.value=Math.round(bottomH/H*100);bottomVal.textContent=bottom.value+'%'}const middleH=H-topH-bottomH,keep=1-Number(ratio.value)/100,scaledMiddle=Math.max(1,Math.round(middleH*keep)),outH=topH+scaledMiddle+bottomH;if(W*outH>120e6){stage.innerHTML='<p class="empty">图片尺寸过大，无法安全预览。请使用较小图片。</p>';exportBtn.disabled=true;return}canvas=document.createElement('canvas');canvas.width=W;canvas.height=outH;const ctx=canvas.getContext('2d');if(!ctx)throw new Error('当前浏览器无法创建画布');ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(source,0,0,W,topH,0,0,W,topH);ctx.drawImage(source,0,topH,W,middleH,0,topH,W,scaledMiddle);ctx.drawImage(source,0,H-bottomH,W,bottomH,0,topH+scaledMiddle,W,bottomH);stage.innerHTML='';const wrap=document.createElement('div');wrap.className='canvas-wrap';wrap.append(canvas);const mark=document.createElement('div');mark.className='selection';mark.style.top=(topH/outH*100)+'%';mark.style.height=(scaledMiddle/outH*100)+'%';mark.title='中间压缩区';wrap.append(mark);stage.append(wrap);exportBtn.disabled=false;count.textContent=W+' × '+H+' px → '+W+' × '+outH+' px'}catch(err){canvas=null;exportBtn.disabled=true;stage.innerHTML='<p class="empty">预览失败：'+(err&&err.message?err.message:'未知错误')+'</p>';console.error(err)}}
