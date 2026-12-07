@@ -57,6 +57,29 @@
     im.src = activeUrl;
   }
 
+  // 吸取指定行左右两侧边缘的平均背景色（避开中间气泡）
+  function sampleEdgeColor(ctx, width, y) {
+    const safeY = Math.max(0, Math.min(ctx.canvas.height - 1, Math.round(y)));
+    const data = ctx.getImageData(0, safeY, width, 1).data;
+    const margin = Math.max(4, Math.floor(width * 0.08));
+    let r = 0, g = 0, b = 0, n = 0;
+    for (let x = 0; x < margin; x++) {
+      const i = x * 4;
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+      n++;
+    }
+    for (let x = width - margin; x < width; x++) {
+      const i = x * 4;
+      r += data[i];
+      g += data[i + 1];
+      b += data[i + 2];
+      n++;
+    }
+    return `rgb(${Math.round(r / n)}, ${Math.round(g / n)}, ${Math.round(b / n)})`;
+  }
+
   input.addEventListener('click', () => {
     input.value = '';
     count.textContent = '相册已打开，选中图片后请点「添加/完成」返回';
@@ -133,14 +156,28 @@
       canvas = document.createElement('canvas');
       canvas.width = W;
       canvas.height = outH;
-      const ctx = canvas.getContext('2d');
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
       if (!ctx) throw new Error('当前浏览器无法创建画布');
 
       ctx.imageSmoothingEnabled = true;
       ctx.imageSmoothingQuality = 'high';
-      ctx.drawImage(source, 0, 0, W, topH, 0, 0, W, topH);
-      ctx.drawImage(source, 0, topH, W, middleH, 0, topH, W, scaledMiddle);
-      ctx.drawImage(source, 0, H - bottomH, W, bottomH, 0, topH + scaledMiddle, W, bottomH);
+
+      // 先画顶部和底部原图
+      if (topH > 0) {
+        ctx.drawImage(source, 0, 0, W, topH, 0, 0, W, topH);
+      }
+      if (bottomH > 0) {
+        ctx.drawImage(source, 0, H - bottomH, W, bottomH, 0, topH + scaledMiddle, W, bottomH);
+      }
+
+      // 中间区域用上下边缘吸取的渐变色无缝衔接
+      const topColor = sampleEdgeColor(ctx, W, topH > 0 ? topH - 1 : 0);
+      const bottomColor = sampleEdgeColor(ctx, W, bottomH > 0 ? topH + scaledMiddle : outH - 1);
+      const grad = ctx.createLinearGradient(0, topH, 0, topH + scaledMiddle);
+      grad.addColorStop(0, topColor);
+      grad.addColorStop(1, bottomColor);
+      ctx.fillStyle = grad;
+      ctx.fillRect(0, topH, W, scaledMiddle);
 
       stage.innerHTML = '';
       const wrap = document.createElement('div');
